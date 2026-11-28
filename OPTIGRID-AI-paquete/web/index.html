@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OPTIGRID-AI | Despacho energético</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="18" width="6" height="11" fill="var(--grid)"/><rect x="13" y="10" width="6" height="19" fill="var(--solar)"/><rect x="23" y="4" width="6" height="25" fill="var(--wind)"/></svg>
+    <div>
+      <h1>OPTIGRID-AI</h1>
+      <p>Despacho de energía de mínimo costo para una planta industrial</p>
+    </div>
+  </div>
+  <p class="engine" id="engine">Optimizador local listo</p>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="dispatch-title">
+    <div class="dispatch">
+      <div class="dispatch-head">
+        <h2 id="dispatch-title">Cómo se abastece la planta este mes</h2>
+        <ul class="legend" id="legend"></ul>
+      </div>
+      <div class="bars" id="dispatch"></div>
+      <p class="dispatch-note">Cada barra apila las fuentes de la más barata (abajo) a la más cara. El precio marginal es lo que cuesta un MWh adicional en ese bloque.</p>
+    </div>
+    <dl class="kpis" id="metrics"></dl>
+  </section>
+
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <div class="workspace">
+    <section class="panel params" aria-labelledby="params-title">
+      <h2 id="params-title">Parámetros del modelo</h2>
+      <div id="inputs"></div>
+      <div class="actions">
+        <button id="solve">Calcular solución</button>
+        <button class="secondary" id="reset">Restaurar datos del ejercicio</button>
+      </div>
+    </section>
+
+    <div class="main">
+      <section class="panel" aria-labelledby="recs-title">
+        <h2 id="recs-title">Qué hacer para mejorar</h2>
+        <p class="lede">El optimizador simula cada alternativa y calcula su efecto exacto; un modelo de IA en la nube las redacta y prioriza.</p>
+        <div class="ia-bar" id="ia-bar" role="status" aria-live="polite"></div>
+        <div id="analysis"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="table-title">
+        <h2 id="table-title">Matriz de abastecimiento (MWh)</h2>
+        <div class="tablewrap" id="table"></div>
+        <div class="compare" id="charts"></div>
+        <div class="actions">
+          <button class="secondary" id="csv" disabled>Descargar matriz CSV</button>
+          <button class="secondary" id="png" disabled>Descargar gráfico PNG</button>
+        </div>
+        <p class="foot">Comparado con la operación sin optimizar: $422.500 al mes y 2.187,5 t CO₂. Renovables = solar + eólica.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

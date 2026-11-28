@@ -1,0 +1,523 @@
+% =====================================================================
+% OPTIGRID-AI: asesor de IA en la nube y propuestas de mejora
+% Compilar con pdfLaTeX (Overleaf o MiKTeX). Las figuras están en figuras/.
+% =====================================================================
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-nodecimaldot]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,babel}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{tinta}{HTML}{1B2430}
+\definecolor{gris}{HTML}{586372}
+\definecolor{fuentered}{HTML}{5D6878}
+\definecolor{solar}{HTML}{E2A11B}
+\definecolor{eolica}{HTML}{3C7BB0}
+\definecolor{gas}{HTML}{A3412F}
+\definecolor{fondo}{HTML}{F5F7F8}
+
+\newcommand{\COd}{CO\textsubscript{2}}
+\newcommand{\usd}[1]{\$#1}
+
+% Clave de API para el docente: vive en clave_ia.tex, que NO se sube a GitHub (.gitignore).
+% Sin ese archivo el informe compila igual, con un aviso en lugar de la clave.
+\IfFileExists{clave_ia.tex}{\input{clave_ia.tex}\newcommand{\hayclave}{1}}{%
+  \newcommand{\claveIA}{(clave no incluida en esta copia)}%
+  \newcommand{\modeloIA}{nvidia/nemotron-3-ultra-550b-a55b:free}%
+  \newcommand{\urlIA}{https://openrouter.ai/api/v1}%
+  \newcommand{\proveedorIA}{openrouter}}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.25}
+\captionsetup{font=small,labelfont=bf}
+
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{fondo},frame=single,rulecolor=\color{gris!40},
+  breaklines=true,columns=fullflexible,keepspaces=true,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1 {Á}{{\'A}}1 {É}{{\'E}}1 {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gris}OPTIGRID-AI: IA en la nube y propuestas de mejora}
+\fancyhead[R]{\small\color{gris}Investigación de Operaciones + IA}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlength{\headheight}{14pt}
+
+% Caja para cada propuesta de mejora
+\newcommand{\ficha}[4]{%
+  \begin{center}\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash\bfseries}p{3.0cm}>{\raggedright\arraybackslash}X}
+  \toprule
+  Componente & #1\\[2pt]
+  Problema que resuelve & #2\\[2pt]
+  Cambio en el software & #3\\[2pt]
+  Indicador de éxito & #4\\
+  \bottomrule
+  \end{tabularx}\end{center}}
+
+\begin{document}
+
+% ----------------------------------------------------------------- portada
+\begin{titlepage}
+\centering
+{\large UNIVERSIDAD DE LA GUAJIRA\par}
+{\large Facultad de Ingeniería\par}
+{Programa de Ingeniería de Sistemas\par}
+\vspace{0.4cm}
+{Asignatura: Investigación de Operaciones + Desarrollo Tecnológico + IA\par}
+\vspace{2.2cm}
+{\Huge\bfseries OPTIGRID-AI\par}
+\vspace{0.4cm}
+{\LARGE Asesor de inteligencia artificial en la nube\\ y propuestas de mejora económica,\\ social y académica\par}
+\vspace{0.8cm}
+{\large Informe de mejora del proyecto de optimización energética\par}
+\vfill
+\begin{tabular}{rl}
+\textbf{Docente:} & Prof. Nicolás de Jesús Sánchez\\
+\textbf{Estudiante:} & Julio Cesar Amaya\\
+\textbf{Programa:} & Ingeniería de Sistemas\\
+\textbf{Fecha:} & Noviembre de 2026
+\end{tabular}
+\vspace{1.6cm}
+
+{Riohacha, La Guajira, Colombia\par}
+\end{titlepage}
+
+% ----------------------------------------------------------------- resumen
+\begin{abstract}
+\noindent OPTIGRID-AI es una aplicación que resuelve, con programación lineal, la mezcla de energía de mínimo costo para una planta industrial que se abastece de la red, de energía solar, eólica y de cogeneración a gas, respetando un límite de emisiones de \COd{} y una cuota mínima renovable. Este informe documenta dos cosas. Primero, la incorporación de un \emph{asesor de IA en la nube}: un modelo de lenguaje, accedido mediante una API compatible con OpenAI (Groq u OpenRouter), que redacta y prioriza recomendaciones a partir de los escenarios que el optimizador ya simuló, con verificación automática de que toda cifra mencionada exista en los resultados del modelo. Segundo, cinco propuestas de mejora del software, agrupadas en sus componentes económico (evaluación financiera de inversiones y almacenamiento con gestión de la demanda), social (energía comunitaria para La Guajira y reporte ciudadano accesible) y académico (modo laboratorio para la enseñanza de la Investigación de Operaciones). Cada propuesta se sustenta con simulaciones del propio modelo. El informe también corrige dos cifras del análisis de sensibilidad del informe anterior.
+
+\medskip\noindent\textbf{Palabras clave:} programación lineal, despacho energético, modelos de lenguaje, IA explicable, descarbonización, La Guajira.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{Introducción}
+
+El proyecto OPTIGRID-AI nació como solución al ejercicio de optimización energética de la asignatura: una planta manufacturera con operación continua debe cubrir 5.000~MWh al mes, repartidos en tres bloques tarifarios (pico, medio y valle), combinando cuatro fuentes con costos, capacidades y factores de emisión distintos. El modelo de programación lineal encuentra el plan de mínimo costo: \usd{267.000} al mes, 850~t de \COd{} y 62\,\% de energía renovable.
+
+La primera versión del software resolvía el modelo y mostraba la matriz de abastecimiento, pero dejaba la interpretación al usuario. El informe anterior prometía, además, un asistente conversacional (\emph{OptiGrid AI Copilot}) que no estaba implementado. Este informe cierra esa brecha y propone la siguiente etapa del producto:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item Se implementó un \textbf{asesor de IA en la nube} que explica en lenguaje natural qué hacer para mejorar, sin inventar cifras: la IA redacta, pero los números los calcula siempre el optimizador.
+  \item Se proponen \textbf{cinco mejoras} del software con impacto económico, social y académico, cuantificadas con el mismo modelo.
+\end{itemize}
+
+% =====================================================================
+\section{Objetivos}
+
+\subsection{Objetivo general}
+Fortalecer OPTIGRID-AI como herramienta de decisión energética mediante un asesor de inteligencia artificial verificable y un conjunto de mejoras con valor económico, social y académico.
+
+\subsection{Objetivos específicos}
+\begin{enumerate}[leftmargin=1.6em]
+  \item Integrar un modelo de lenguaje en la nube, accesible mediante una API compatible con OpenAI, que redacte las recomendaciones a partir de los escenarios simulados por el optimizador.
+  \item Garantizar que las recomendaciones de la IA sean trazables: toda cifra debe provenir del modelo de programación lineal.
+  \item Validar las cifras del análisis de sensibilidad publicado en el informe anterior.
+  \item Proponer y cuantificar cinco mejoras del software en sus componentes económico, social y académico.
+\end{enumerate}
+
+% =====================================================================
+\section{Estado actual del software}
+
+\subsection{Modelo de optimización}
+Sean $e\in E=\{\text{red},\text{solar},\text{eólica},\text{gas}\}$ las fuentes y $t\in T=\{\text{pico},\text{medio},\text{valle}\}$ los bloques. Con $x_{e,t}$ los MWh comprados a la fuente $e$ en el bloque $t$, el modelo es:
+\begin{align}
+\min\; Z &= \sum_{t\in T}\sum_{e\in E} C_{e,t}\,x_{e,t} \\
+\text{s.a.}\quad \sum_{e\in E} x_{e,t} &= D_t && \forall t\in T \quad\text{(demanda)}\\
+0 \le x_{e,t} &\le CAP_{e,t} && \forall e,t \quad\text{(capacidad)}\\
+\sum_{t}\sum_{e} EM_e\,x_{e,t} &\le EM_{\max} && \text{(emisiones)}\\
+\sum_{t}\left(x_{\text{solar},t}+x_{\text{eólica},t}\right) &\ge REN_{\min} && \text{(cuota renovable)}
+\end{align}
+El modelo se resuelve con PuLP y el solucionador COIN-OR CBC \cite{pulp}. La Tabla~\ref{tab:solucion} resume la solución con los datos del ejercicio.
+
+\begin{table}[h]
+\centering
+\caption{Solución óptima con los datos del ejercicio (MWh).}
+\label{tab:solucion}
+\begin{tabular}{lrrrr}
+\toprule
+Fuente & Pico & Medio & Valle & Total\\
+\midrule
+Red tradicional & 0 & 0 & 1.500 & 1.500\\
+Solar fotovoltaica & 600 & 1.000 & 0 & 1.600\\
+Parque eólico & 500 & 500 & 500 & 1.500\\
+Cogeneración a gas & 100 & 300 & 0 & 400\\
+\midrule
+Costo del bloque (USD) & 59.500 & 92.500 & 115.000 & 267.000\\
+Precio marginal (USD/MWh) & 75 & 75 & 60 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Arquitectura y motor de recomendaciones}
+La aplicación es un servidor web local en Python (biblioteca estándar \texttt{http.server}) con una interfaz en HTML, CSS y JavaScript. Se ejecuta con \texttt{python web\_app.py} y puede empaquetarse como ejecutable de Windows con PyInstaller mediante \texttt{crear\_exe.bat}. El código está publicado en \url{https://github.com/Stirven0/OPTIGRID-AI}. Además de resolver el modelo, el servidor incluye un \emph{motor de recomendaciones} que, en cada cálculo, ejecuta entre 20 y 25 escenarios adicionales sobre el mismo modelo:
+\begin{itemize}[leftmargin=1.4em]
+  \item ampliar la capacidad de cada fuente saturada, solo hasta reemplazar la fuente que fija el precio de cada bloque;
+  \item mover consumo entre bloques;
+  \item identificar qué contrato conviene renegociar primero;
+  \item calcular desde qué precio del carbono cambia la mezcla óptima;
+  \item determinar el mínimo de emisiones alcanzable con la infraestructura actual;
+  \item medir el efecto combinado de las mejoras.
+\end{itemize}
+
+Las comparaciones usan el \emph{costo efectivo} de cada fuente, que incluye los precios sombra de la restricción de emisiones y de la cuota renovable; sin él, el análisis falla cuando alguna de esas restricciones está activa. La Figura~\ref{fig:app} muestra la interfaz.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figuras/app_despacho.jpg}
+\caption{Interfaz de OPTIGRID-AI. Cada barra apila las fuentes de la más barata a la más cara y muestra el precio marginal del bloque.}
+\label{fig:app}
+\end{figure}
+
+% =====================================================================
+\section{Asesor de IA en la nube (implementado)}
+
+\subsection{Diseño: la IA redacta, el modelo calcula}
+Un modelo de lenguaje puede explicar resultados con claridad, pero también puede producir cifras plausibles y falsas. Por eso el asesor sigue un principio estricto: \textbf{la IA nunca calcula}. El optimizador resuelve el modelo y simula las alternativas; la IA recibe esos resultados en formato JSON y solo redacta, prioriza y explica (Figura~\ref{fig:arquitectura}).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=0.6cm and 1.7cm, font=\small,
+  caja/.style={draw=tinta, rounded corners=2pt, fill=fondo, align=center, minimum height=1.1cm, text width=2.9cm},
+  nube/.style={draw=eolica, rounded corners=2pt, fill=eolica!8, align=center, minimum height=1.1cm, text width=2.9cm},
+  flecha/.style={-{Stealth[length=2.2mm]}, thick, color=tinta}]
+\node[caja] (ui) {Interfaz web\\(navegador)};
+\node[caja, right=of ui] (opt) {Optimizador PuLP/CBC\\+ motor de escenarios};
+\node[nube, right=of opt] (llm) {Modelo de lenguaje\\(Groq u OpenRouter)};
+\node[caja, below=1.1cm of opt] (ver) {Verificación de cifras\\y de tipos};
+\draw[flecha] (ui) -- node[above, font=\footnotesize]{parámetros} (opt);
+\draw[flecha] (opt) -- node[above, font=\footnotesize]{hechos} node[below, font=\footnotesize]{JSON} (llm);
+\draw[flecha] (llm) |- node[pos=0.25, right]{redacción} (ver);
+\draw[flecha] (ver) -| node[pos=0.75, left]{recomendaciones} (ui);
+\end{tikzpicture}
+\caption{Flujo del asesor de IA. Si no hay conexión o el servicio falla, la interfaz usa el motor local.}
+\label{fig:arquitectura}
+\end{figure}
+
+\subsection{Funcionamiento}
+\begin{enumerate}[leftmargin=1.6em]
+  \item La interfaz resuelve el modelo (\texttt{POST /solve}) y muestra de inmediato las recomendaciones del motor local.
+  \item En paralelo llama a \texttt{POST /ia/recomendar}. El servidor vuelve a resolver el modelo y arma un resumen compacto con los parámetros, la solución, los precios marginales y cada alternativa simulada con su ahorro mensual y su cambio de emisiones.
+  \item Ese resumen se envía al endpoint \texttt{/chat/completions} del servicio configurado, con instrucciones que obligan a usar solo las cifras recibidas, escribir para un gerente sin formación en programación lineal y responder en JSON.
+  \item El servidor valida la respuesta antes de mostrarla:
+  \begin{itemize}
+    \item descarta cualquier recomendación cuyo identificador no corresponda a una alternativa simulada (cada alternativa tiene un identificador único que la IA debe copiar);
+    \item toma el ahorro y las emisiones de cada recomendación del optimizador, no de la IA;
+    \item contrasta cada monto en dólares del texto con los resultados del modelo; si alguno no aparece, la recomendación se marca como \emph{«Cifras sin verificar»}.
+  \end{itemize}
+\end{enumerate}
+
+\subsection{Pruebas}
+El asesor se probó de dos formas:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Con un servicio real}: OpenRouter con el modelo \texttt{nvidia/nemotron-3-ultra-550b-a55b:free} (Figura~\ref{fig:ia}). La respuesta tardó entre 15 y 20 segundos. Todas las cifras del texto coincidieron con las del optimizador, y la IA ajustó su prioridad al cambiar los parámetros: con un límite de 700~t mencionó por sí sola el riesgo del precio del carbono.
+  \item \textbf{Con un servicio simulado} que, a propósito, incluyó un monto inventado (\usd{99.999}) y una alternativa que el modelo no había simulado. El sistema descartó la alternativa y marcó la recomendación como «Cifras sin verificar» (Figura~\ref{fig:iasim}).
+\end{itemize}
+
+La prueba real reveló dos errores que se corrigieron:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Ahorro mal asignado.} Las recomendaciones se emparejaban por tipo, y la ampliación solar recibía el ahorro de la eólica, porque ambas son del tipo «capacidad». Ahora cada alternativa tiene un identificador único.
+  \item \textbf{Montos sin revisar.} El modelo escribía los montos como «25 000 USD», con espacio y la moneda al final, formato que el verificador no reconocía. Ahora acepta separadores de miles con punto, coma o espacio, y la moneda antes o después.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figuras/app_ia_openrouter.jpg}
+\caption{Recomendaciones redactadas por un modelo real en OpenRouter a partir de las simulaciones del optimizador.}
+\label{fig:ia}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figuras/app_recomendaciones_ia.jpg}
+\caption{Prueba con un servicio simulado: la recomendación con un monto que no proviene del modelo aparece marcada como «Cifras sin verificar».}
+\label{fig:iasim}
+\end{figure}
+
+\subsection{Configuración}
+El servicio se configura sin tocar el código, en un archivo \texttt{.env} junto a la aplicación. El repositorio incluye la plantilla \texttt{.env.example}; el archivo \texttt{.env}, que contiene la clave, está excluido de Git mediante \texttt{.gitignore}, de modo que el proyecto puede publicarse en GitHub sin exponerla. Las variables de entorno del sistema, si existen, tienen prioridad sobre el archivo:
+\begin{lstlisting}
+OPTIGRID_IA_PROVEEDOR=openrouter
+OPTIGRID_IA_URL=https://openrouter.ai/api/v1
+OPTIGRID_IA_MODELO=nvidia/nemotron-3-ultra-550b-a55b:free
+OPTIGRID_IA_CLAVE=<clave personal del servicio>
+\end{lstlisting}
+Para Groq basta cambiar el proveedor, la URL (\texttt{https://api.groq.com/openai/v1}) y el modelo. Los nombres de modelo cambian con el tiempo; antes de una demostración conviene verificar en el catálogo del servicio que el modelo siga disponible.
+
+\subsection{Seguridad, privacidad y continuidad}
+\begin{itemize}[leftmargin=1.4em]
+  \item La clave de API vive solo en el archivo \texttt{.env} del equipo local; nunca se envía al navegador, no está en el código y no se sube al repositorio.
+  \item Para la evaluación, el Anexo~\ref{anx:prueba} incluye una clave de prueba asociada a un modelo gratuito. Esa clave existe solo en la copia de este informe entregada al docente, no en el repositorio público, y se revocará al terminar la evaluación.
+  \item Al servicio en la nube solo viajan los parámetros del modelo y sus resultados, sin datos personales. Aun así, una empresa debe aprobar que esa información salga de su red.
+  \item Si no hay internet, la clave es inválida, se supera el límite de uso o el modelo no existe, la interfaz lo explica y conserva las recomendaciones del motor local. La aplicación nunca queda sin recomendaciones.
+  \item El usuario puede alternar en cualquier momento entre la versión de la IA y la del motor local para compararlas.
+\end{itemize}
+
+\subsection{Limitaciones}
+La verificación cubre los montos en dólares, no todas las afirmaciones del texto: la IA podría, por ejemplo, exagerar la urgencia de una medida sin usar una cifra falsa. Además, los modelos gratuitos tienen límites de uso y tiempos de respuesta variables (15--20 segundos en las pruebas), por lo que la aplicación muestra primero las recomendaciones del motor local.
+
+% =====================================================================
+\section{Validación de cifras del informe anterior}
+
+Al reproducir el análisis de sensibilidad con el optimizador se encontraron dos diferencias (Figura~\ref{fig:curva} y Tabla~\ref{tab:curva}):
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Curva de compensación de carbono.} El informe anterior indicaba un costo de \usd{272.000} con un límite de 800~t y que el modelo era infactible por debajo de 675~t. Con el modelo, el costo a 800~t es \usd{270.000}, el sistema sigue siendo factible a 675~t (\usd{277.500}) y el mínimo alcanzable es \textbf{650~t}, que se logra usando todo el gas disponible en valle.
+  \item \textbf{Línea base.} Si la operación histórica compraba 75\,\% a la red y 25\,\% al gas en cada bloque, su costo sería \usd{397.500}, no \usd{422.500}. Las emisiones (2.187,5~t) sí coinciden. Conviene documentar cómo se repartía la compra entre bloques, porque de esa cifra dependen el ahorro y la comisión del modelo de negocio.
+\end{enumerate}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.82\linewidth]{figuras/curva_compensacion.png}
+\caption{Costo óptimo según el límite de emisiones, recalculado con el modelo.}
+\label{fig:curva}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\caption{Curva de compensación: informe anterior frente al modelo.}
+\label{tab:curva}
+\begin{tabular}{rll}
+\toprule
+Límite de \COd{} & Informe anterior & Resultado del modelo\\
+\midrule
+1.200~t & \usd{267.000} & \usd{267.000}\\
+800~t & \usd{272.000} & \usd{270.000}\\
+675~t & Infactible & \usd{277.500}\\
+650~t & --- & \usd{279.000} (mínimo factible)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Propuestas de mejora}
+
+Las cinco propuestas se resumen en la Tabla~\ref{tab:propuestas}. Las cifras provienen de simulaciones con el modelo del ejercicio; cuando dependen de supuestos externos (costos de inversión, tasas), estos se indican de forma explícita.
+
+\begin{table}[h]
+\centering
+\caption{Resumen de las propuestas de mejora.}
+\label{tab:propuestas}
+\begin{tabularx}{\linewidth}{ll>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+& Componente & Propuesta & Resultado esperado\\
+\midrule
+E1 & Económico & Evaluación financiera de inversiones & Decidir ampliaciones con VPN, TIR y recuperación, no solo con el precio sombra\\
+E2 & Económico & Almacenamiento y gestión de la demanda & Evitar baterías que ahorran dinero pero aumentan emisiones; hasta \usd{12.300}/mes con solar adicional\\
+S1 & Social & Energía comunitaria para La Guajira & Costear el suministro limpio a comunidades vecinas (\usd{5.000}/mes por 100~MWh)\\
+S2 & Social & Reporte ciudadano y accesibilidad & Resultados comprensibles y auditables por la comunidad y los trabajadores\\
+A1 & Académico & Modo laboratorio de Investigación de Operaciones & Uso del software como herramienta docente para futuras cohortes\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\subsection{E1. Evaluación financiera de inversiones}
+
+\ficha{Económico}
+{El software recomienda ampliar capacidad usando el precio sombra (por ejemplo, \usd{30} por MWh solar adicional), pero no considera cuánto cuesta construir esa capacidad. El informe anterior afirmaba una recuperación de 2,4 años sin datos de inversión.}
+{Un módulo que reciba costo de instalación por MW, factor de planta, costo de operación y mantenimiento, tasa de descuento y vida útil, y calcule VPN, TIR y periodo de recuperación de cada ampliación recomendada.}
+{Toda recomendación de ampliar capacidad muestra VPN, TIR y recuperación; ninguna inversión se presenta sin su costo.}
+
+\textbf{Ejemplo cuantificado.} El motor recomienda 400~MWh solares adicionales al mes (100 en pico y 300 en medio). Con supuestos ilustrativos, que deben validarse con cotizaciones (factor de planta del 22\,\%, \usd{800.000} por MW instalado, \usd{10}/MWh de operación, tasa del 10\,\% y 25 años de vida útil):
+
+\begin{itemize}[leftmargin=1.4em]
+  \item Capacidad necesaria: $400/(730\times0{,}22)\approx 2{,}5$~MW; inversión $\approx$ \usd{1,99} millones.
+  \item Si la planta es propia, cada MWh reemplaza gas de \usd{75} con un costo de \usd{10}: ahorro de \usd{312.000} al año.
+  \item Recuperación simple: \textbf{6,4 años}; VPN: \textbf{\usd{0,84} millones}; TIR: \textbf{15,2\,\%}.
+  \item Si en cambio la energía se compra por contrato a \usd{45}/MWh, el ahorro es solo \usd{144.000} al año, y la decisión cambia.
+\end{itemize}
+
+La inversión sigue siendo atractiva, pero con un plazo casi tres veces mayor que el reportado antes. El software debe mostrar esa diferencia.
+
+% ---------------------------------------------------------------------
+\subsection{E2. Almacenamiento con baterías y gestión de la demanda}
+
+\ficha{Económico (con efecto ambiental)}
+{El modelo trata cada bloque de forma aislada: no puede guardar energía barata para usarla después ni reprogramar producción. El informe anterior propuso baterías, pero sin cuantificar su efecto.}
+{Agregar variables de carga $c_t$ y descarga $d_t$ con eficiencia $\eta$, y un módulo de demanda flexible con el porcentaje de producción que puede moverse entre bloques.}
+{El software indica cuándo una batería reduce costo \emph{y} emisiones, y cuándo solo traslada emisiones.}
+
+\textbf{Formulación propuesta.} El balance de cada bloque pasa a ser
+\begin{equation}
+\sum_{e\in E} x_{e,t} + d_t - c_t = D_t \quad \forall t,\qquad \sum_t d_t = \eta \sum_t c_t,\qquad \sum_t c_t \le B,
+\end{equation}
+donde $B$ es la energía que la batería puede ciclar al mes.
+
+\textbf{Resultado de la simulación} ($\eta=0{,}9$, Figura~\ref{fig:bess}):
+\begin{itemize}[leftmargin=1.4em]
+  \item Con la infraestructura actual, la batería se carga con la red en valle (\usd{60}) y reemplaza gas en pico y medio (\usd{75}). Ahorra \usd{3.333} al mes, pero \textbf{las emisiones suben de 850 a 972~t}, porque la red emite el doble que el gas.
+  \item Con 500~MWh solares adicionales en medio, la batería guarda el excedente solar: el costo baja a \usd{254.700} (\usd{12.300} menos que hoy) y las emisiones a 710~t.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\linewidth]{figuras/almacenamiento.png}
+\caption{Efecto del almacenamiento simulado con el modelo. La batería solo reduce emisiones cuando hay excedente renovable que guardar.}
+\label{fig:bess}
+\end{figure}
+
+% ---------------------------------------------------------------------
+\subsection{S1. Módulo de energía comunitaria para La Guajira}
+
+\ficha{Social}
+{La Guajira concentra buena parte del potencial solar y eólico del país, mientras muchas comunidades vecinas, incluidas comunidades wayuu, tienen acceso limitado a la electricidad. El software solo optimiza para la planta.}
+{Permitir registrar una demanda comunitaria por bloque y calcular el costo y las emisiones de atenderla, con tres modalidades: con la mezcla actual, con renovables dedicadas o con excedentes.}
+{MWh limpios entregados a la comunidad al mes, costo por MWh comunitario y emisiones adicionales (meta: cero).}
+
+\textbf{Ejemplo cuantificado.} Atender 100~MWh comunitarios al mes (20 en pico, 30 en medio y 50 en valle):
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Con la mezcla actual}: cuesta \usd{6.750} al mes y aumenta las emisiones en 37,5~t, porque la energía marginal es gas y red.
+  \item \textbf{Con capacidad eólica dedicada} de 100~MWh: cuesta \usd{5.000} al mes y \textbf{no agrega emisiones}.
+\end{itemize}
+El módulo convierte la responsabilidad social en una decisión cuantificable: la empresa sabe cuánto cuesta su aporte y puede presentarlo en sus reportes de sostenibilidad. La demanda comunitaria del ejemplo es hipotética; un caso real requiere caracterizar el consumo con la comunidad.
+
+% ---------------------------------------------------------------------
+\subsection{S2. Reporte ciudadano y accesibilidad}
+
+\ficha{Social}
+{Los resultados del modelo (precios sombra, matrices, holguras) son incomprensibles para trabajadores, comunidades y autoridades que se ven afectados por las decisiones energéticas de la planta.}
+{Un reporte descargable en lenguaje claro, generado por el asesor de IA y verificado contra el modelo, con el cumplimiento ambiental, la participación renovable y la evolución mensual. Además, una interfaz que cumpla las pautas de accesibilidad WCAG 2.1 \cite{wcag}: navegación con teclado, compatibilidad con lectores de pantalla, contraste suficiente y diseño adaptable al celular.}
+{Reporte mensual publicado; interfaz que cumple WCAG 2.1 nivel AA; comprensión validada con usuarios no técnicos.}
+
+La versión actual ya avanza en esta dirección: los campos tienen nombres accesibles, el foco del teclado es visible y la interfaz se adapta al celular. Falta el reporte publicable y la validación con usuarios reales.
+
+% ---------------------------------------------------------------------
+\subsection{A1. Modo laboratorio de Investigación de Operaciones}
+
+\ficha{Académico}
+{El software entrega la solución, pero no enseña cómo se llega a ella. El método gráfico y el análisis dual del informe anterior se hicieron por fuera de la aplicación.}
+{Un modo docente que muestre, para el mismo problema:
+\begin{itemize}[leftmargin=1.2em,nosep]
+  \item las iteraciones del método símplex;
+  \item el método gráfico de un subsistema de dos variables;
+  \item la interpretación de precios sombra y costos reducidos;
+  \item ejercicios con datos aleatorios y corrección automática.
+\end{itemize}
+Se acompaña de un repositorio abierto con guías para futuras cohortes.}
+{Uso en al menos una sesión de clase y número de ejercicios resueltos por los estudiantes.}
+
+\textbf{Valor académico.} El modo laboratorio conecta la teoría de la asignatura \cite{hillier,taha} con un caso regional real. El asesor de IA puede actuar como tutor: explica por qué cambió la solución cuando el estudiante modifica un parámetro, siempre apoyado en las cifras del modelo. La verificación de cifras de la sección 4 también es un recurso didáctico sobre el uso responsable de la IA generativa.
+
+% =====================================================================
+\section{Hoja de ruta}
+
+\begin{table}[h]
+\centering
+\caption{Priorización sugerida de las propuestas.}
+\begin{tabularx}{\linewidth}{llllX}
+\toprule
+Orden & Propuesta & Esfuerzo & Impacto & Justificación\\
+\midrule
+1 & E1 Evaluación financiera & Bajo & Alto & Usa resultados que el motor ya calcula; corrige el error de recuperación\\
+2 & S2 Reporte ciudadano & Bajo & Medio & Reutiliza el asesor de IA ya implementado\\
+3 & A1 Modo laboratorio & Medio & Alto & Beneficia a futuras cohortes de la asignatura\\
+4 & E2 Almacenamiento & Medio & Medio & Requiere ampliar el modelo y validar datos de baterías\\
+5 & S1 Energía comunitaria & Alto & Alto & Requiere trabajo de campo con las comunidades\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{Conclusiones}
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item Se implementó un asesor de IA en la nube compatible con la API de OpenAI que redacta recomendaciones sin calcular cifras. Toda cifra proviene del optimizador y se contrasta automáticamente, lo que convierte la promesa del \emph{Copilot} del informe anterior en una función real y verificable.
+  \item La separación entre cálculo (programación lineal) y redacción (modelo de lenguaje) es la decisión de diseño central: aprovecha la claridad de la IA sin heredar su tendencia a inventar datos, y mantiene la aplicación útil sin conexión.
+  \item La validación encontró dos diferencias con el informe anterior. El mínimo factible de emisiones es 650~t, no 675~t. La línea base de \usd{422.500} no se reproduce con una compra de 75/25 en cada bloque.
+  \item Las simulaciones muestran que las recomendaciones intuitivas pueden ser engañosas. Una batería cargada con la red ahorra dinero pero aumenta las emisiones en 122~t, y una granja solar propia se recupera en unos 6,4 años, no en 2,4. Esto justifica las propuestas E1 y E2.
+  \item Las propuestas sociales (S1 y S2) y académica (A1) amplían el alcance del software más allá de la planta: hacia las comunidades de La Guajira y hacia la formación de futuros ingenieros.
+\end{enumerate}
+
+\section{Recomendaciones}
+\begin{itemize}[leftmargin=1.4em]
+  \item Antes de la sustentación, verificar que el modelo configurado en \texttt{.env} siga disponible en OpenRouter y que la clave no haya alcanzado su límite de uso.
+  \item Documentar el origen de la línea base de \usd{422.500} o corregirla en los materiales del proyecto.
+  \item Implementar primero la evaluación financiera (E1), porque corrige una afirmación del informe anterior con poco esfuerzo.
+  \item Validar los supuestos de inversión con cotizaciones reales antes de presentar cifras de recuperación a una empresa.
+\end{itemize}
+
+% =====================================================================
+\begin{thebibliography}{9}
+\bibitem{hillier} Hillier, F. S. y Lieberman, G. J. (2015). \emph{Introducción a la investigación de operaciones} (10.ª ed.). McGraw-Hill.
+\bibitem{taha} Taha, H. A. (2017). \emph{Investigación de operaciones} (10.ª ed.). Pearson.
+\bibitem{pulp} Mitchell, S., O'Sullivan, M. y Dunning, I. (2011). PuLP: A Linear Programming Toolkit for Python. University of Auckland.
+\bibitem{ley1715} Congreso de Colombia (2014). Ley 1715 de 2014, por medio de la cual se regula la integración de las energías renovables no convencionales al Sistema Energético Nacional.
+\bibitem{ley2099} Congreso de Colombia (2021). Ley 2099 de 2021, por medio de la cual se dictan disposiciones para la transición energética.
+\bibitem{upme} UPME (2022). \emph{Plan Energético Nacional 2022--2052}. Unidad de Planeación Minero Energética.
+\bibitem{brealey} Brealey, R. A., Myers, S. C. y Allen, F. (2020). \emph{Principles of Corporate Finance} (13.ª ed.). McGraw-Hill.
+\bibitem{wcag} W3C (2018). \emph{Web Content Accessibility Guidelines (WCAG) 2.1}. World Wide Web Consortium.
+\bibitem{openai} OpenAI. \emph{API Reference: Chat Completions}. Documentación técnica de la interfaz que también implementan Groq y OpenRouter.
+\end{thebibliography}
+
+% =====================================================================
+\appendix
+\section{Anexo: interfaces del servidor}
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+Ruta & Función\\
+\midrule
+\texttt{GET /} & Interfaz web (\texttt{index.html}, \texttt{styles.css}, \texttt{app.js}).\\
+\texttt{POST /solve} & Resuelve el modelo y devuelve la solución, los precios marginales y el análisis del motor local.\\
+\texttt{GET /ia/estado} & Indica si la IA está configurada, con qué modelo y en qué servicio.\\
+\texttt{POST /ia/recomendar} & Resuelve el modelo, consulta a la IA y devuelve recomendaciones verificadas.\\
+\bottomrule
+\end{tabularx}
+
+\medskip
+Repositorio del proyecto: \url{https://github.com/Stirven0/OPTIGRID-AI}.
+
+\section{Anexo: cómo probar el asesor de IA}
+\label{anx:prueba}
+Estos pasos permiten ejecutar OPTIGRID-AI con el asesor de IA en la nube. Requieren Python 3.10 o superior y conexión a internet.
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item Descargar el proyecto e instalar las dependencias:
+\begin{lstlisting}
+git clone https://github.com/Stirven0/OPTIGRID-AI.git
+cd OPTIGRID-AI/OPTIGRID-AI-paquete
+python -m pip install -r requirements.txt
+\end{lstlisting}
+  \item Crear el archivo de configuración a partir de la plantilla:
+\begin{lstlisting}
+copy .env.example .env
+\end{lstlisting}
+  \item Abrir \texttt{.env} con un editor de texto y reemplazar \texttt{PEGA\_AQUI\_LA\_CLAVE\_API\_DEL\_INFORME} por la siguiente clave, sin espacios ni comillas:
+
+  \begin{center}
+  \fcolorbox{gris!50}{fondo}{\parbox{0.9\linewidth}{\centering\small
+  \ifdefined\hayclave\ttfamily\expandafter\nolinkurl\expandafter{\claveIA}%
+  \else\itshape La clave solo se incluye en la copia del informe entregada al docente.\fi}}
+  \end{center}
+  El resto del archivo ya trae el proveedor (\texttt{\proveedorIA}), la URL (\texttt{\urlIA}) y el modelo (\texttt{\modeloIA}).
+  \item Iniciar la aplicación; se abrirá en el navegador en \texttt{http://127.0.0.1:8765}:
+\begin{lstlisting}
+python web_app.py
+\end{lstlisting}
+  \item En la sección \emph{Qué hacer para mejorar}, una barra indica que se está consultando el modelo. Entre 15 y 20 segundos después aparece «Redactado por \ldots{} a partir de las simulaciones del optimizador», con las recomendaciones de la IA. Al cambiar cualquier parámetro y pulsar \emph{Calcular solución}, la IA vuelve a redactarlas.
+\end{enumerate}
+
+Si la clave no funciona (por ejemplo, porque alcanzó su límite de uso), la aplicación lo indica y sigue funcionando con las recomendaciones del motor local. La clave es de prueba: no debe publicarse y se revocará después de la evaluación.
+
+\section*{Declaración de uso de IA generativa}
+En este trabajo se usó un asistente de IA para programar la integración con el servicio en la nube, ejecutar las simulaciones y redactar borradores de este informe. Las cifras provienen de la ejecución del modelo de programación lineal y fueron revisadas por el autor. El asesor de IA de la aplicación está diseñado para no introducir cifras que el modelo no haya calculado.
+
+\end{document}

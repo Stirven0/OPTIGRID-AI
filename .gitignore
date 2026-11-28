@@ -1,0 +1,38 @@
+# --- Secretos ---
+.env
+.env.*
+!.env.example
+
+# --- Informe: la copia para el docente lleva la clave de prueba de la IA ---
+# clave_ia.tex contiene la clave; el PDF y el zip compilados la incluyen.
+informe/clave_ia.tex
+informe/informe_optigrid_mejoras.pdf
+informe/informe_optigrid_overleaf.zip
+
+# --- Python y PyInstaller ---
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.spec
+
+# --- Ejecutables: publícalos como Release en GitHub ---
+*.exe
+
+# --- LaTeX: archivos auxiliares de compilación ---
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# --- Configuración local de herramientas ---
+.claude/settings.local.json
+
+# --- Sistema ---
+Thumbs.db
+Desktop.ini
+.DS_Store

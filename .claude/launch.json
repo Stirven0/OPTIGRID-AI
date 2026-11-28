@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "optigrid",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-c", "import sys; sys.path.insert(0, 'OPTIGRID-AI-paquete'); import web_app as w; from http.server import ThreadingHTTPServer; ThreadingHTTPServer(('127.0.0.1', 8766), w.Handler).serve_forever()"],
+      "port": 8766
+    },
+    {
+      "name": "optigrid-ia-simulada",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-c", "import os, sys; os.environ.update(OPTIGRID_IA_URL='http://127.0.0.1:8799/v1', OPTIGRID_IA_CLAVE='clave-de-prueba', OPTIGRID_IA_MODELO='modelo-simulado'); sys.path.insert(0, 'OPTIGRID-AI-paquete'); import web_app as w; from http.server import ThreadingHTTPServer; ThreadingHTTPServer(('127.0.0.1', 8767), w.Handler).serve_forever()"],
+      "port": 8767
+    }
+  ]
+}

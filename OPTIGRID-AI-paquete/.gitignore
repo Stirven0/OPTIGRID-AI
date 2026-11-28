@@ -1,0 +1,23 @@
+# --- Secretos: la clave de la IA vive en .env y nunca se sube ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# --- PyInstaller (crear_exe.bat) ---
+build/
+dist/
+*.spec
+
+# --- Ejecutables: pesan ~38 MB; publícalos como Release en GitHub ---
+*.exe
+
+# --- Sistema ---
+Thumbs.db
+Desktop.ini
+.DS_Store

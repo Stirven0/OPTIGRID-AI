@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OptiGrid-AI · Dashboard</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b2430;--mu:#5d6b7a;--bd:#dde2e8;--ac:#1565c0;--ok:#2e7d32;--wn:#b26a00;--er:#c62828;--bgw:#fff4e0;--bge:#fdeaea;--bgo:#e8f5e9;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12171d;--card:#1b232c;--tx:#e8edf2;--mu:#9aa8b6;--bd:#2c3744;--ac:#64b5f6;--ok:#81c784;--wn:#ffb74d;--er:#ef9a9a;--bgw:#3a2d14;--bge:#3b1d1d;--bgo:#1c3322}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 16px;border-bottom:1px solid var(--bd);background:var(--card)}
+h1{font-size:18px;margin:0}h2{font-size:16px;margin:0 0 8px}small,.mu{color:var(--mu)}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--bd)}
+nav button{border:1px solid var(--bd);background:var(--bg);color:var(--tx);padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;font:inherit}
+nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{max-width:1000px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi b{display:block;font-size:22px}.kpi span{color:var(--mu);font-size:12px}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+.al{padding:9px 12px;border-radius:8px;margin:6px 0;font-size:13px}
+.al.w{background:var(--bgw);color:var(--wn)}.al.e{background:var(--bge);color:var(--er)}.al.o{background:var(--bgo);color:var(--ok)}
+input[type=number]{width:78px;padding:5px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--tx);font:inherit}
+button.pr{background:var(--ac);color:#fff;border:0;padding:9px 16px;border-radius:8px;font:inherit;cursor:pointer}
+.bar{display:flex;height:22px;border-radius:5px;overflow:hidden;margin:3px 0}.bar i{display:block;color:#fff;font:11px/22px system-ui;text-align:center;font-style:normal}
+.lg span{display:inline-block;margin-right:12px;font-size:12px}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+#chat{max-height:300px;overflow-y:auto;border:1px solid var(--bd);border-radius:8px;padding:8px;margin-bottom:8px}
+.m{margin:5px 0;padding:7px 10px;border-radius:8px;background:var(--bg);white-space:pre-wrap}.m.u{background:var(--ac);color:#fff;margin-left:20%}
+textarea{width:100%;height:120px;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:6px;font:12px monospace;box-sizing:border-box}
+.sec{display:none}.sec.on{display:block}
+</style></head><body>
+<header><h1>OptiGrid-AI · Optimización de mezcla energética</h1><small>Dashboard web · motor de programación lineal (símplex) ejecutado en el navegador</small></header>
+<nav id="nav"></nav>
+<main>
+<div id="alerts"></div>
+<section class="sec on" id="s0"><div class="grid" id="kpis"></div>
+<div class="card"><h2>Despacho mensual por fuente y bloque (MWh)</h2><div class="sc" id="disp"></div><div id="bars"></div></div>
+<div class="card"><h2>Comparación con la línea base histórica</h2><div class="sc" id="cmp"></div></div></section>
+
+<section class="sec" id="s1"><div class="card"><h2>Parámetros editables</h2><div class="sc" id="par"></div>
+<p><label>Emisiones máximas (t CO₂) <input type="number" id="emax"></label> &nbsp; <label>Cuota renovable mínima (MWh) <input type="number" id="rmin"></label></p>
+<button class="pr" id="run">Validar y ejecutar optimizador</button> <button id="rst" style="padding:9px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);cursor:pointer">Restaurar datos de referencia</button>
+<p class="mu">Costos en USD/MWh, capacidades en MWh. Capacidad vacía = sin límite (red).</p></div>
+<div class="card"><h2>Exportar resultados</h2><p class="mu">Copia el contenido (la descarga directa no está disponible en una página publicada). Pégalo en Excel o guárdalo como .csv.</p><textarea id="csv" readonly></textarea></div></section>
+
+<section class="sec" id="s2"><div class="card"><h2>Precios sombra (valores duales)</h2><div class="sc" id="dual"></div></div>
+<div class="card"><h2>Valor de ampliar capacidad (costo reducido)</h2><div class="sc" id="rc"></div></div></section>
+
+<section class="sec" id="s3"><div class="card"><h2>Curva de compensación costo vs. límite de CO₂</h2><div id="chart"></div><div class="sc" id="sens"></div>
+<p class="mu">Cada punto es una nueva resolución del modelo. Los gráficos de matplotlib se generan en el backend Python; aquí se dibujan en SVG.</p></div></section>
+
+<section class="sec" id="s4"><div class="card"><h2>Predicción de disponibilidad solar (Random Forest)</h2>
+<div class="al w"><b>Discrepancia en el informe:</b> R² = 0.9971 (sección 7.3, código y conclusiones) frente a R² = 0.9979 (figura de arquitectura, anexo A y repositorio). No se elige uno; verifica con el script <code>prediccion_ia_ml.py</code>.</div>
+<div class="al w"><b>Otra discrepancia:</b> el texto reporta importancias 48.5 % hora / 31.2 % radiación / 14.1 % nubosidad / 6.2 % temperatura, pero la figura 4 muestra 99.9 % radiación (el propio informe lo describe como fuga de datos en la primera versión).</div>
+<div class="sc"><table><tr><th>Parámetro</th><th>Valor</th></tr><tr><td>Modelo</td><td>RandomForestRegressor</td></tr><tr><td>Árboles / profundidad máx.</td><td>100 / 12</td></tr><tr><td>Registros de entrenamiento</td><td>8,760 horarios (sintéticos)</td></tr><tr><td>R² (variante A / variante B)</td><td>0.9971 / 0.9979</td></tr><tr><td>RMSE</td><td>0.0159 MWh</td></tr><tr><td>CAP solar entregada al optimizador (Pico / Medio / Valle)</td><td>600 / 1,000 / 0 MWh</td></tr></table></div>
+<p class="mu">Supuesto: scikit-learn no corre en una página HTML publicada, por lo que este módulo muestra las métricas reportadas, no un reentrenamiento. Para ejecutarlo en vivo se necesita un backend Python.</p></div></section>
+
+<section class="sec" id="s5"><div class="card"><h2>OptiGrid AI Copilot</h2><div id="chat"></div>
+<input id="q" style="width:70%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit" placeholder="Ej: demanda pico 1500 · emisiones 800 · ¿por qué se apaga la red?">
+<button class="pr" id="send">Enviar</button>
+<p class="mu">Asistente basado en reglas (no es un LLM). Puede cambiar parámetros y siempre informa cada corrección.</p></div></section>
+</main>
+<script>
+const FN=["Red tradicional","Solar FV","Parque eólico","Cogeneración gas"],BN=["Pico","Medio","Valle"],COL=["#546e7a","#f59e0b","#22b8cf","#26a69a"];
+const REF=()=>({D:[1200,1800,2000],C:[[110,85,60],[45,45,0],[50,50,50],[75,75,75]],CAP:[[null,null,null],[600,1000,0],[500,500,500],[800,800,800]],EM:[500,0,0,250],Emax:1200,Rmin:1500});
+let P=REF(),R=null;
+const f=(v,d=0)=>Number(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const $=id=>document.getElementById(id);
+
+/* ---- símplex Big-M (denso) ---- */
+function lp(c,rows){const n=c.length,M=1e6;
+rows=rows.map(r=>r.b<0?{a:r.a.map(v=>-v),op:r.op=="<="?">=":r.op==">="?"<=":"=",b:-r.b}:r);
+const m=rows.length;let ns=rows.filter(r=>r.op!="=").length,na=rows.filter(r=>r.op!="<=").length,N=n+ns+na;
+const T=rows.map(()=>Array(N+1).fill(0)),cost=c.concat(Array(ns).fill(0),Array(na).fill(M)),bs=[];let si=n,ai=n+ns;
+rows.forEach((r,i)=>{r.a.forEach((v,j)=>T[i][j]=v);T[i][N]=r.b;
+if(r.op=="<="){T[i][si]=1;bs.push(si++)}else if(r.op==">="){T[i][si++]=-1;T[i][ai]=1;bs.push(ai++)}else{T[i][ai]=1;bs.push(ai++)}});
+for(let it=0;it<500;it++){let ent=-1;for(let j=0;j<N;j++){let d=cost[j];for(let i=0;i<m;i++)d-=cost[bs[i]]*T[i][j];if(d<-1e-9){ent=j;break}}
+if(ent<0)break;let lv=-1,br=1e18;for(let i=0;i<m;i++)if(T[i][ent]>1e-9){const q=T[i][N]/T[i][ent];if(q<br-1e-12){br=q;lv=i}}
+if(lv<0)return{ok:false};const p=T[lv][ent];for(let j=0;j<=N;j++)T[lv][j]/=p;
+for(let i=0;i<m;i++)if(i!=lv){const k=T[i][ent];if(k)for(let j=0;j<=N;j++)T[i][j]-=k*T[lv][j]}bs[lv]=ent}
+const x=Array(N).fill(0);bs.forEach((b,i)=>x[b]=T[i][N]);
+if(x.slice(n+ns).some(v=>v>1e-6))return{ok:false};
+return{ok:true,x:x.slice(0,n),obj:c.reduce((s,v,j)=>s+v*x[j],0)}}
+function solve(p){const c=[],rows=[],z=()=>Array(12).fill(0);
+for(let e=0;e<4;e++)for(let t=0;t<3;t++)c.push(p.C[e][t]);
+for(let t=0;t<3;t++){const a=z();for(let e=0;e<4;e++)a[e*3+t]=1;rows.push({a,op:"=",b:p.D[t]})}
+for(let e=0;e<4;e++)for(let t=0;t<3;t++)if(p.CAP[e][t]!=null){const a=z();a[e*3+t]=1;rows.push({a,op:"<=",b:p.CAP[e][t]})}
+const a=z();for(let e=0;e<4;e++)for(let t=0;t<3;t++)a[e*3+t]=p.EM[e];rows.push({a,op:"<=",b:p.Emax*1000});
+const b=z();for(const e of[1,2])for(let t=0;t<3;t++)b[e*3+t]=1;rows.push({a:b,op:">=",b:p.Rmin});
+const r=lp(c,rows);if(!r.ok)return r;
+const X=[0,1,2,3].map(e=>[0,1,2].map(t=>Math.max(0,r.x[e*3+t])));
+const em=X.reduce((s,row,e)=>s+row.reduce((u,v)=>u+v,0)*p.EM[e],0)/1000;
+const ren=X[1].concat(X[2]).reduce((s,v)=>s+v,0);
+return{ok:true,X,cost:r.obj,em,ren}}
+const clone=o=>JSON.parse(JSON.stringify(o));
+const isRef=()=>JSON.stringify(P)==JSON.stringify(REF());
+
+/* ---- validación ---- */
+function validate(){const fx=[],wn=[];
+P.D=P.D.map((v,t)=>{if(!isFinite(v)||v<0){fx.push(`Demanda ${BN[t]} inválida (${v}); se corrigió a 0 MWh.`);return 0}return v});
+for(let e=0;e<4;e++)for(let t=0;t<3;t++){let v=P.CAP[e][t];
+if(v!=null&&(!isFinite(v)||v<0)){fx.push(`Capacidad de ${FN[e]} en ${BN[t]} inválida; se corrigió a 0.`);P.CAP[e][t]=0}
+if(e==1&&t==2&&v>0){fx.push("La solar no puede generar en el bloque Valle (noche); capacidad corregida a 0.");P.CAP[1][2]=0}
+const c=P.C[e][t];if(!isFinite(c)||c<0){fx.push(`Costo de ${FN[e]} en ${BN[t]} inválido; se restauró el valor de referencia.`);P.C[e][t]=REF().C[e][t]}
+else if(c==0&&!(e==1&&t==2))wn.push(`Costo 0 USD/MWh para ${FN[e]} en ${BN[t]}: ¿es correcto?`)}
+if(!isFinite(P.Emax)||P.Emax<0){fx.push("Límite de emisiones inválido; restaurado a 1,200 t.");P.Emax=1200}
+if(!isFinite(P.Rmin)||P.Rmin<0){fx.push("Cuota renovable inválida; restaurada a 1,500 MWh.");P.Rmin=1500}
+const td=P.D.reduce((a,b)=>a+b,0);if(P.Rmin>td)wn.push("La cuota renovable supera la demanda total: será inviable.");
+const rc=[1,2].reduce((s,e)=>s+P.CAP[e].reduce((a,b)=>a+Math.min(b,td),0),0);if(P.Rmin>rc)wn.push(`Cuota renovable (${f(P.Rmin)} MWh) mayor que la capacidad solar+eólica (${f(rc)} MWh): inviable.`);
+return{fx,wn}}
+
+/* ---- ejecución y render ---- */
+function baseCost(){return P.D.reduce((s,d,t)=>s+d*(.75*P.C[0][t]+.25*P.C[3][t]),0)}
+function run(extra){const v=validate();const al=[];
+v.fx.forEach(m=>al.push(["w","Corrección automática: "+m]));v.wn.forEach(m=>al.push(["w",m]));(extra||[]).forEach(m=>al.push(["w",m]));
+R=solve(P);
+if(!R.ok){al.push(["e","El modelo es INFACTIBLE con estos parámetros (probablemente el límite de CO₂ es demasiado bajo o la cuota renovable demasiado alta). Ajusta los valores."]);}
+else al.push(["o","Solución óptima encontrada."]);
+if(isRef()&&R.ok)al.push(["w","Línea base: el informe reporta $422,500, pero con 75 % red + 25 % gas y las tarifas del enunciado el cálculo da $"+f(baseCost())+". Se usa el valor del informe con datos de referencia; las emisiones base (2,187.5 t) sí coinciden."]);
+$("alerts").innerHTML=al.map(a=>`<div class="al ${a[0]}">${a[1]}</div>`).join("");render();return R}
+function render(){
+$("emax").value=P.Emax;$("rmin").value=P.Rmin;
+let h="<table><tr><th>Demanda (MWh)</th>"+BN.map(b=>`<th>${b}</th>`).join("")+"</tr><tr><td>Demanda</td>"+P.D.map((v,t)=>`<td><input type=number data-k="D" data-t="${t}" value="${v}"></td>`).join("")+"</tr></table><br><table><tr><th>Costo USD/MWh</th>"+BN.map(b=>`<th>${b}</th>`).join("")+"</tr>";
+for(let e=0;e<4;e++)h+=`<tr><td>${FN[e]}</td>`+[0,1,2].map(t=>`<td><input type=number data-k="C" data-e="${e}" data-t="${t}" value="${P.C[e][t]}"></td>`).join("")+"</tr>";
+h+="</table><br><table><tr><th>Capacidad MWh</th>"+BN.map(b=>`<th>${b}</th>`).join("")+"</tr>";
+for(let e=0;e<4;e++)h+=`<tr><td>${FN[e]}</td>`+[0,1,2].map(t=>`<td><input type=number data-k="CAP" data-e="${e}" data-t="${t}" value="${P.CAP[e][t]??""}"></td>`).join("")+"</tr>";
+$("par").innerHTML=h+"</table>";
+if(!R||!R.ok){["kpis","disp","bars","cmp","dual","rc","csv"].forEach(i=>{const el=$(i);if(i=="csv")el.value="";else el.innerHTML=""});return}
+const bc=isRef()?422500:baseCost(),be=P.D.reduce((a,b)=>a+b,0)*(.75*P.EM[0]+.25*P.EM[3])/1000,td=P.D.reduce((a,b)=>a+b,0);
+const sv=bc-R.cost;
+$("kpis").innerHTML=[["Costo optimizado","$"+f(R.cost)+"/mes"],["Ahorro vs. base","$"+f(sv)+" ("+f(sv/bc*100,1)+"%)"],["Emisiones",f(R.em,1)+" t"],["Margen de CO₂",f(P.Emax-R.em,1)+" t"],["Renovable",f(R.ren)+" MWh ("+f(R.ren/td*100)+"%)"]].map(k=>`<div class="card kpi"><span>${k[0]}</span><b>${k[1]}</b></div>`).join("");
+$("disp").innerHTML="<table><tr><th>Fuente</th>"+BN.map(b=>`<th>${b}</th>`).join("")+"<th>Total</th><th>%</th></tr>"+R.X.map((r,e)=>{const s=r.reduce((a,b)=>a+b,0);return`<tr><td>${FN[e]}</td>${r.map(v=>`<td>${f(v,1)}</td>`).join("")}<td>${f(s,1)}</td><td>${f(s/td*100,1)}</td></tr>`}).join("")+`<tr><th>Demanda</th>${P.D.map(d=>`<th>${f(d,1)}</th>`).join("")}<th>${f(td,1)}</th><th></th></tr><tr><th>Costo bloque</th>${[0,1,2].map(t=>`<th>$${f(R.X.reduce((s,r,e)=>s+r[t]*P.C[e][t],0))}</th>`).join("")}<th>$${f(R.cost)}</th><th></th></tr></table>`;
+$("bars").innerHTML=`<div class="lg">${FN.map((n,e)=>`<span><i style="background:${COL[e]}"></i>${n}</span>`).join("")}</div>`+[0,1,2].map(t=>`<div>${BN[t]}<div class="bar">${R.X.map((r,e)=>r[t]>0.01?`<i style="width:${r[t]/P.D[t]*100}%;background:${COL[e]}">${f(r[t])}</i>`:"").join("")}</div></div>`).join("");
+$("cmp").innerHTML=`<table><tr><th>Métrica</th><th>Base histórica</th><th>Optimizado</th><th>Mejora</th></tr><tr><td>Costo mensual</td><td>$${f(bc)}</td><td>$${f(R.cost)}</td><td>−$${f(sv)} (${f(sv/bc*100,1)}%)</td></tr><tr><td>Emisiones CO₂ (t)</td><td>${f(be,1)}</td><td>${f(R.em,1)}</td><td>−${f(be-R.em,1)} (${f((be-R.em)/be*100,2)}%)</td></tr><tr><td>Renovable (MWh)</td><td>0</td><td>${f(R.ren)}</td><td>+${f(R.ren)}</td></tr><tr><td>Estado vs. límite</td><td>${be>P.Emax?"Excede el límite":"Dentro"}</td><td>${R.em<=P.Emax+1e-6?"Conforme":"Excede"}</td><td></td></tr></table>`;
+/* duales por re-resolución */
+const dl=(m)=>{const q=clone(P);m(q);const r=solve(q);return r.ok?r.cost-R.cost:null};
+const d=[...[0,1,2].map(t=>[`Demanda ${BN[t]}`,dl(q=>q.D[t]+=1),"USD por MWh adicional demandado"]),["Límite de CO₂",dl(q=>q.Emax+=1)/1000,"USD por kg de holgura adicional"],["Cuota renovable",dl(q=>q.Rmin+=1),"USD por MWh renovable exigido de más"]];
+$("dual").innerHTML="<table><tr><th>Restricción</th><th>Precio sombra</th><th>Lectura de negocio</th></tr>"+d.map(r=>`<tr><td>${r[0]}</td><td>${r[1]==null?"—":(r[1]>=0?"+":"−")+"$"+f(Math.abs(r[1]),2)}</td><td style="text-align:left;white-space:normal">${r[1]==null?"No calculable":Math.abs(r[1])<1e-6?"No es cuello de botella: hay holgura.":r[2]+" ("+(r[1]>0?"encarece":"abarata")+" la factura)."}</td></tr>`).join("")+"</table>";
+let rcH="";for(let e=1;e<4;e++)for(let t=0;t<3;t++)if(P.CAP[e][t]!=null&&P.CAP[e][t]>0){const v=dl(q=>q.CAP[e][t]+=1);if(v!=null&&Math.abs(v)>1e-6)rcH+=`<tr><td>${FN[e]} · ${BN[t]}</td><td>${f(P.CAP[e][t])}</td><td>${v<0?"−":"+"}$${f(Math.abs(v),2)}</td><td style="text-align:left;white-space:normal">${v<0?`Cada MWh extra de capacidad reduce la factura en $${f(-v,2)}: candidato a inversión.`:"Sin beneficio."}</td></tr>`}
+$("rc").innerHTML="<table><tr><th>Capacidad saturada</th><th>MWh</th><th>Δ costo / MWh extra</th><th>Interpretación</th></tr>"+(rcH||"<tr><td colspan=4>Ninguna capacidad limita el costo.</td></tr>")+"</table>";
+$("csv").value="fuente,pico_MWh,medio_MWh,valle_MWh,total_MWh\n"+R.X.map((r,e)=>[FN[e],...r.map(v=>v.toFixed(1)),r.reduce((a,b)=>a+b,0).toFixed(1)].join(",")).join("\n")+`\ncosto_total_USD,${R.cost.toFixed(2)}\nemisiones_t,${R.em.toFixed(2)}\nrenovable_MWh,${R.ren.toFixed(1)}\nlinea_base_USD,${bc}\nahorro_USD,${sv.toFixed(2)}`;
+sens()}
+function sens(){const pts=[];for(let L=600;L<=1600;L+=50){const q=clone(P);q.Emax=L;const r=solve(q);pts.push([L,r.ok?r.cost:null])}
+const ok=pts.filter(p=>p[1]!=null);if(!ok.length){$("chart").innerHTML="";$("sens").innerHTML="";return}
+const lo=Math.min(...ok.map(p=>p[1])),hi=Math.max(...ok.map(p=>p[1])),W=640,H=240,x=L=>50+(L-600)/1000*570,y=c=>hi==lo?120:200-(c-lo)/(hi-lo)*160;
+$("chart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-height:260px"><polyline fill="none" stroke="var(--ac)" stroke-width="2" points="${ok.map(p=>x(p[0])+","+y(p[1])).join(" ")}"/>${ok.map(p=>`<circle cx="${x(p[0])}" cy="${y(p[1])}" r="3" fill="var(--ac)"/>`).join("")}<line x1="${x(P.Emax)}" x2="${x(P.Emax)}" y1="20" y2="205" stroke="var(--er)" stroke-dasharray="4"/><text x="50" y="228" fill="var(--mu)" font-size="11">Límite de CO₂ (t): 600 → 1,600 · costo $${f(lo)} – $${f(hi)} · línea roja = límite actual</text></svg>`;
+$("sens").innerHTML="<table><tr><th>Límite CO₂ (t)</th><th>Costo óptimo</th></tr>"+pts.map(p=>`<tr><td>${p[0]}</td><td>${p[1]==null?"INFACTIBLE":"$"+f(p[1])}</td></tr>`).join("")+"</table>"}
+
+/* ---- copilot ---- */
+function say(t,u){const d=document.createElement("div");d.className="m"+(u?" u":"");d.textContent=t;$("chat").appendChild(d);$("chat").scrollTop=1e9}
+function ask(q){say(q,1);const s=q.toLowerCase(),num=(s.match(/-?\d[\d,.]*/)||[])[0],n=num?parseFloat(num.replace(/,/g,"")):null,ch=[],cor=[];
+const bl=/pico/.test(s)?0:/medio/.test(s)?1:/valle/.test(s)?2:-1;
+if(n!=null&&/demanda/.test(s)&&bl>=0){let v=n;if(v<0){v=0;cor.push(`Demanda negativa (${n}); la ajusté a 0 MWh.`)}P.D[bl]=v;ch.push(`Demanda ${BN[bl]} = ${f(v)} MWh`)}
+else if(n!=null&&/solar/.test(s)&&/capacidad/.test(s)&&bl>=0){let v=Math.max(0,n);if(bl==2&&v>0){v=0;cor.push("La solar no genera de noche; dejé la capacidad en Valle en 0.")}P.CAP[1][bl]=v;ch.push(`Capacidad solar ${BN[bl]} = ${f(v)} MWh`)}
+else if(n!=null&&/emision/.test(s)){P.Emax=Math.abs(n);ch.push(`Límite de CO₂ = ${f(P.Emax)} t`)}
+else if(n!=null&&/renovable|cuota/.test(s)){P.Rmin=Math.abs(n);ch.push(`Cuota renovable = ${f(P.Rmin)} MWh`)}
+if(ch.length){const r=run(cor);say("Cambios aplicados: "+ch.join("; ")+(cor.length?"\nCorrecciones: "+cor.join(" "):"")+"\n"+(r.ok?`Nuevo costo $${f(r.cost)}, emisiones ${f(r.em,1)} t, renovable ${f(r.ren)} MWh.`:"Resultado: INFACTIBLE con estos valores."));return}
+if(!R||!R.ok){say("No hay una solución válida ahora. Prueba “restaurar” en Parámetros o ajusta el límite de CO₂.");return}
+if(/red/.test(s))say(`La red solo se usa donde es la opción más barata y permitida: en Valle cuesta $${P.C[0][2]}/MWh frente a $${P.C[3][2]} del gas. En Pico ($${P.C[0][0]}) y Medio ($${P.C[0][1]}) la solar, la eólica y el gas la desplazan. Compra de red actual: ${f(R.X[0].reduce((a,b)=>a+b,0))} MWh.`);
+else if(/ahorro|cuesta|costo/.test(s))say(`Costo óptimo $${f(R.cost)}/mes; ahorro $${f(( isRef()?422500:baseCost())-R.cost)}/mes frente a la base${isRef()?" del informe (recalculada darían $"+f(baseCost()-R.cost)+")":""}.`);
+else if(/dual|sombra|solar|ampli/.test(s)){const q=clone(P);q.CAP[1][0]+=1;const r=solve(q);say(`Un MWh más de capacidad solar en Pico cambiaría el costo en ${r.ok?"$"+f(r.cost-R.cost,2):"—"}. Revisa la pestaña Duales para el detalle.`)}
+else say("Puedo cambiar parámetros (ej.: “demanda pico 1500”, “emisiones 800”, “cuota renovable 2000”, “capacidad solar valle 300”) o explicar resultados (red, ahorro, duales).")}
+
+/* ---- eventos ---- */
+$("nav").innerHTML=["Panel","Parámetros","Duales","Sensibilidad","Solar (IA)","Copilot"].map((n,i)=>`<button data-i="${i}">${n}</button>`).join("");
+$("nav").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;document.querySelectorAll(".sec").forEach((s,k)=>s.classList.toggle("on",k==i));[...$("nav").children].forEach((b,k)=>b.classList.toggle("on",k==i))};
+$("nav").children[0].classList.add("on");
+$("run").onclick=()=>{document.querySelectorAll("#par input").forEach(el=>{const k=el.dataset.k,t=+el.dataset.t,e=+el.dataset.e,v=el.value===""?null:parseFloat(el.value);if(k=="D")P.D[t]=v==null?NaN:v;else if(k=="C")P.C[e][t]=v==null?NaN:v;else P.CAP[e][t]=v});P.Emax=parseFloat($("emax").value);P.Rmin=parseFloat($("rmin").value);run()};
+$("rst").onclick=()=>{P=REF();run()};
+$("send").onclick=()=>{const q=$("q").value.trim();if(q){$("q").value="";ask(q)}};
+$("q").onkeydown=e=>{if(e.key=="Enter")$("send").click()};
+say("Hola, soy el copiloto de OptiGrid-AI. Pregunta por los resultados o cambia parámetros en lenguaje natural.");
+run();
+</script></body></html>
