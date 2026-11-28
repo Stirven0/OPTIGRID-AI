@@ -21,12 +21,16 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from prompts_ia import SISTEMA, construir_mensaje
+
 PROVEEDORES = {
     "groq": {"url": "https://api.groq.com/openai/v1", "modelo": "llama-3.3-70b-versatile"},
     "openrouter": {"url": "https://openrouter.ai/api/v1", "modelo": "meta-llama/llama-3.3-70b-instruct:free"},
 }
 TIPOS = ("capacidad", "demanda", "contratos", "carbono", "emisiones", "combinado")
-TIEMPO_MAXIMO = 45
+TIEMPO_MAXIMO = 90          # segundos por llamada
+TOKENS_RESPUESTA = 4000     # incluye el razonamiento interno de los modelos que «piensan»
+TOKENS_REINTENTO = 8000
 
 
 def _carpetas_config():
@@ -86,24 +90,17 @@ def estado():
 
 
 # ---------------------------------------------------------------- prompt
+# El system prompt y el mensaje de cada consulta viven en prompts_ia.py.
 
-INSTRUCCIONES = """Eres el asesor energético de OPTIGRID-AI. Escribes para el gerente de una planta industrial \
-que no sabe programación lineal. Recibes en JSON los parámetros, la solución óptima y las alternativas que el \
-optimizador ya simuló, cada una con su ahorro mensual exacto en USD y su cambio de emisiones en t CO2.
+EJERCICIO = {  # datos del ejercicio base, para contarle a la IA qué cambió el usuario
+    "demand": [1200, 1800, 2000],
+    "costs": [[110, 85, 60], [45, 45, 0], [50, 50, 50], [75, 75, 75]],
+    "caps": [[5000, 5000, 5000], [600, 1000, 0], [500, 500, 500], [800, 800, 800]],
+    "emissions": [500, 0, 0, 250],
+    "emission_limit": 1200,
+    "renewable_min": 1500,
+}
 
-Reglas:
-1. Usa SOLO cifras que aparezcan en los datos. No calcules, no redondees de otra forma y no inventes montos, \
-porcentajes ni plazos de recuperación.
-2. Escribe en español claro, en segunda persona ("puedes", "te conviene"), sin jerga.
-3. Prioriza: primero lo que más ahorra con menos riesgo. Si una alternativa ahorra dinero pero aumenta las \
-emisiones, dilo.
-4. Cada recomendación debe corresponder a una alternativa simulada: copia su campo "id" tal cual (A1, A2...) en el campo "id" de la respuesta, pero nunca lo menciones en el texto. No repitas una misma alternativa.
-5. Máximo 5 recomendaciones, de 2 a 4 oraciones cada una.
-
-Responde únicamente con un objeto JSON con esta forma:
-{"resumen": "2 o 3 oraciones sobre el plan óptimo y su principal oportunidad",
- "recomendaciones": [{"id": "<id de la alternativa, p. ej. A1>", "titulo": "acción concreta en menos de 8 palabras",
-                      "texto": "explicación y siguiente paso"}]}"""
 
 
 def hechos(datos, solucion):
@@ -111,6 +108,24 @@ def hechos(datos, solucion):
     fuentes = ["Red tradicional", "Solar", "Eólica", "Gas"]
     bloques = ["pico", "medio", "valle"]
     a = solucion.get("analysis") or {}
+    margen = solucion["emission_margin"]
+    excedente = solucion["renewable_mwh"] - datos["renewable_min"]
+    cambios = []
+    for clave, nombre in (("demand", "demanda (MWh)"), ("costs", "costo (USD/MWh)"), ("caps", "capacidad (MWh)")):
+        for i, (antes, ahora) in enumerate(zip(EJERCICIO[clave], datos[clave])):
+            if clave == "demand":
+                if abs(antes - ahora) > 1e-9:
+                    cambios.append({"parametro": f"{nombre} en {bloques[i]}", "ejercicio": antes, "actual": ahora})
+                continue
+            for t, (x, y) in enumerate(zip(antes, ahora)):
+                if abs(x - y) > 1e-9:
+                    cambios.append({"parametro": f"{nombre} de {fuentes[i]} en {bloques[t]}", "ejercicio": x, "actual": y})
+    for e, (x, y) in enumerate(zip(EJERCICIO["emissions"], datos["emissions"])):
+        if abs(x - y) > 1e-9:
+            cambios.append({"parametro": f"emisión de {fuentes[e]} (kg CO2/MWh)", "ejercicio": x, "actual": y})
+    for clave, nombre in (("emission_limit", "límite de emisiones (t)"), ("renewable_min", "mínimo renovable (MWh)")):
+        if abs(EJERCICIO[clave] - datos[clave]) > 1e-9:
+            cambios.append({"parametro": nombre, "ejercicio": EJERCICIO[clave], "actual": datos[clave]})
     return {
         "parametros": {
             "demanda_mwh": dict(zip(bloques, datos["demand"])),
@@ -129,7 +144,17 @@ def hechos(datos, solucion):
             "mwh_por_fuente_y_bloque": {f: dict(zip(bloques, [round(v) for v in fila]))
                                         for f, fila in zip(fuentes, solucion["matrix"])},
             "precio_marginal_usd_mwh": dict(zip(bloques, [round(v, 2) for v in solucion["marginal_price"]])),
+            "costo_bloque_usd": dict(zip(bloques, [round(v) for v in solucion["block_costs"]])),
         },
+        "restricciones": {
+            "limite_t": datos["emission_limit"],
+            "emisiones_margen_t": round(margen, 1),
+            "emisiones_al_tope": 0 <= margen < 0.5,
+            "emisiones_incumple": margen < -0.5,
+            "renovable_excedente_mwh": round(excedente),
+            "cuota_renovable_al_tope": datos["renewable_min"] > 0 and excedente < 0.5,
+        },
+        "cambios_vs_ejercicio": cambios,
         "explicacion_del_motor": a.get("summary", []),
         "alternativas_simuladas": [
             {"id": f"A{i + 1}", "tipo": r["type"], "titulo": r["title"], "ahorro_usd_mes": round(r["saving"]),
@@ -185,10 +210,15 @@ class ErrorIA(Exception):
     pass
 
 
-def _llamar(cfg, mensajes, formato_json=True):
-    cuerpo = {"model": cfg["modelo"], "messages": mensajes, "temperature": 0.2, "max_tokens": 1400}
-    if formato_json:
+def _llamar(cfg, mensajes, max_tokens=TOKENS_RESPUESTA, extras=True):
+    """Devuelve (contenido, finish_reason). Los modelos de razonamiento gastan tokens «pensando»
+    antes de responder, y esos tokens cuentan en max_tokens: por eso el margen es amplio."""
+    cuerpo = {"model": cfg["modelo"], "messages": mensajes, "temperature": 0.2, "max_tokens": max_tokens}
+    if extras:
         cuerpo["response_format"] = {"type": "json_object"}
+        if "openrouter.ai" in cfg["url"]:
+            # pide razonar poco; OpenRouter lo ignora en modelos sin razonamiento
+            cuerpo["reasoning"] = {"effort": "low", "exclude": True}
     req = urllib.request.Request(
         cfg["url"] + "/chat/completions", data=json.dumps(cuerpo).encode("utf-8"), method="POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {cfg['clave']}",
@@ -198,8 +228,9 @@ def _llamar(cfg, mensajes, formato_json=True):
             datos = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detalle = exc.read().decode("utf-8", "replace")[:300]
-        if exc.code == 400 and formato_json:
-            return _llamar(cfg, mensajes, formato_json=False)  # algunos modelos no aceptan response_format
+        if exc.code == 400 and extras:
+            # algunos modelos o servicios no aceptan response_format o reasoning
+            return _llamar(cfg, mensajes, max_tokens, extras=False)
         if exc.code in (401, 403):
             raise ErrorIA("El servicio de IA rechazó la clave. Revisa OPTIGRID_IA_CLAVE.") from exc
         if exc.code == 404:
@@ -207,20 +238,29 @@ def _llamar(cfg, mensajes, formato_json=True):
         if exc.code == 429:
             raise ErrorIA("Se alcanzó el límite de uso del servicio de IA. Espera un momento y vuelve a intentar.") from exc
         raise ErrorIA(f"El servicio de IA respondió con error {exc.code}: {detalle}") from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise ErrorIA("No hay conexión con el servicio de IA. Se muestran las recomendaciones del motor local.") from exc
+    except TimeoutError as exc:
+        raise ErrorIA(f"El servicio de IA tardó más de {TIEMPO_MAXIMO} segundos en responder.") from exc
+    except (urllib.error.URLError, OSError) as exc:
+        raise ErrorIA("No hay conexión con el servicio de IA.") from exc
     try:
-        return datos["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise ErrorIA("El servicio de IA devolvió una respuesta con un formato inesperado.") from exc
+        eleccion = datos["choices"][0]
+        return eleccion["message"].get("content") or "", eleccion.get("finish_reason")
+    except (KeyError, IndexError, TypeError, AttributeError) as exc:
+        detalle = datos.get("error", {}).get("message") if isinstance(datos, dict) else None
+        raise ErrorIA(f"El servicio de IA devolvió una respuesta inesperada{': ' + detalle if detalle else '.'}") from exc
 
 
 def _extraer_json(texto):
-    texto = re.sub(r"^```(?:json)?|```$", "", texto.strip(), flags=re.M).strip()
+    """Devuelve el objeto JSON de la respuesta, o None si no hay uno completo."""
+    texto = re.sub(r"^```(?:json)?|```$", "", (texto or "").strip(), flags=re.M).strip()
     inicio, fin = texto.find("{"), texto.rfind("}")
     if inicio < 0 or fin < 0:
-        raise ErrorIA("La IA no devolvió JSON.")
-    return json.loads(texto[inicio:fin + 1])
+        return None
+    try:
+        obj = json.loads(texto[inicio:fin + 1])
+    except ValueError:
+        return None
+    return obj if isinstance(obj, dict) else None
 
 
 def recomendar(datos, solucion):
@@ -229,12 +269,19 @@ def recomendar(datos, solucion):
     if not cfg.get("clave"):
         raise ErrorIA("La IA en la nube no está configurada. Copia .env.example como .env y escribe tu clave en OPTIGRID_IA_CLAVE.")
     h = hechos(datos, solucion)
-    contenido = _llamar(cfg, [{"role": "system", "content": INSTRUCCIONES},
-                              {"role": "user", "content": json.dumps(h, ensure_ascii=False)}])
-    try:
+    mensajes = [{"role": "system", "content": SISTEMA},
+                {"role": "user", "content": construir_mensaje(h)}]
+    resp, motivo = None, None
+    for tokens in (TOKENS_RESPUESTA, TOKENS_REINTENTO):  # un reintento con más margen
+        contenido, motivo = _llamar(cfg, mensajes, tokens)
         resp = _extraer_json(contenido)
-    except ValueError as exc:
-        raise ErrorIA("La respuesta de la IA no es JSON válido.") from exc
+        if resp is not None:
+            break
+    if resp is None:
+        if motivo == "length":
+            raise ErrorIA("La respuesta de la IA llegó cortada porque el modelo agotó su límite de tokens, "
+                          "incluso al reintentar. Prueba de nuevo o usa un modelo sin razonamiento.")
+        raise ErrorIA("La IA respondió, pero no en el formato JSON esperado, incluso al reintentar.")
 
     locales = {r["id"]: r for r in h["alternativas_simuladas"]}
     permitidos = _numeros_permitidos(h)

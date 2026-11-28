@@ -216,7 +216,7 @@ Un modelo de lenguaje puede explicar resultados con claridad, pero también pued
 \begin{enumerate}[leftmargin=1.6em]
   \item La interfaz resuelve el modelo (\texttt{POST /solve}) y muestra de inmediato las recomendaciones del motor local.
   \item En paralelo llama a \texttt{POST /ia/recomendar}. El servidor vuelve a resolver el modelo y arma un resumen compacto con los parámetros, la solución, los precios marginales y cada alternativa simulada con su ahorro mensual y su cambio de emisiones.
-  \item Ese resumen se envía al endpoint \texttt{/chat/completions} del servicio configurado, con instrucciones que obligan a usar solo las cifras recibidas, escribir para un gerente sin formación en programación lineal y responder en JSON.
+  \item Ese resumen se envía al endpoint \texttt{/chat/completions} del servicio configurado en dos mensajes: un \emph{system prompt} fijo y un mensaje de contexto que se arma para cada escenario (sección~\ref{sec:prompts}). El modelo debe responder en JSON.
   \item El servidor valida la respuesta antes de mostrarla:
   \begin{itemize}
     \item descarta cualquier recomendación cuyo identificador no corresponda a una alternativa simulada (cada alternativa tiene un identificador único que la IA debe copiar);
@@ -225,15 +225,51 @@ Un modelo de lenguaje puede explicar resultados con claridad, pero también pued
   \end{itemize}
 \end{enumerate}
 
+\subsection{Diseño de los prompts}
+\label{sec:prompts}
+Los prompts están en el módulo \texttt{prompts\_ia.py}, separados de la lógica de conexión, para poder ajustarlos sin tocar el resto del código.
+
+\textbf{System prompt (fijo).} Define al \emph{Asesor OPTIGRID}, un consultor senior en gestión energética industrial que escribe para el gerente de una planta de La Guajira sin formación en programación lineal. Le indica un orden de razonamiento:
+\begin{enumerate}[leftmargin=1.6em,nosep]
+  \item el escenario: qué datos se usaron y qué cambió;
+  \item el plan óptimo: qué fuente fija el precio en cada bloque y qué restricciones están al tope;
+  \item las alternativas: ahorro, emisiones, inversión requerida y rapidez de aplicación;
+  \item la prioridad.
+\end{enumerate}
+Los criterios de prioridad, en orden, son:
+\begin{enumerate}[leftmargin=1.6em,nosep]
+  \item si el límite de emisiones está al tope, primero lo que reduce emisiones;
+  \item luego lo que ahorra sin aumentar emisiones;
+  \item las acciones sin inversión antes que las que exigen construir capacidad;
+  \item al final, con advertencia, lo que ahorra pero contamina más.
+\end{enumerate}
+Incluye además las reglas de cifras (no calcular, no redondear, no estimar costos de inversión), el estilo (español de Colombia, segunda persona, sin jerga) y el formato JSON de la respuesta.
+
+\textbf{Mensaje de contexto (por escenario).} Se arma en cinco secciones con cifras que provienen solo del optimizador:
+\begin{enumerate}[leftmargin=1.6em,nosep]
+  \item datos de entrada, con los cambios del usuario respecto al ejercicio base;
+  \item resultados del modelo: costo, emisiones, despacho y precio marginal por bloque, y estado de las restricciones;
+  \item alternativas simuladas, cada una con su identificador, ahorro y efecto en emisiones;
+  \item un \emph{foco} que depende del contexto detectado;
+  \item la tarea.
+\end{enumerate}
+El foco cambia la recomendación según el escenario. Por ejemplo, si el límite de emisiones está al tope, pide priorizar lo que libera margen de \COd{}; si hay alternativas que ahorran pero contaminan más, exige advertirlo; y si ninguna alternativa ahorra, pide explicar por qué el plan ya es eficiente.
+
 \subsection{Pruebas}
 El asesor se probó de dos formas:
 \begin{itemize}[leftmargin=1.4em]
-  \item \textbf{Con un servicio real}: OpenRouter con el modelo \texttt{nvidia/nemotron-3-ultra-550b-a55b:free} (Figura~\ref{fig:ia}). La respuesta tardó entre 15 y 20 segundos. Todas las cifras del texto coincidieron con las del optimizador, y la IA ajustó su prioridad al cambiar los parámetros: con un límite de 700~t mencionó por sí sola el riesgo del precio del carbono.
+  \item \textbf{Con un servicio real}: OpenRouter con el modelo \texttt{nvidia/nemotron-3-ultra-550b-a55b:free} (Figura~\ref{fig:ia}), en tres escenarios: el ejercicio base, un límite de 750~t con 100~MWh más de demanda en valle, y renovables encarecidas. Todas las cifras coincidieron con las del optimizador en los tres. La IA siguió los criterios del \emph{system prompt}:
+  \begin{itemize}
+    \item con el límite de emisiones al tope, priorizó ampliar la eólica porque libera el margen de \COd{} y explicó en el resumen los cambios hechos por el usuario;
+    \item con renovables caras, reconoció que no había ampliaciones rentables y priorizó la renegociación de contratos.
+  \end{itemize}
+  Cada respuesta tardó entre 20 y 40 segundos.
   \item \textbf{Con un servicio simulado} que, a propósito, incluyó un monto inventado (\usd{99.999}) y una alternativa que el modelo no había simulado. El sistema descartó la alternativa y marcó la recomendación como «Cifras sin verificar» (Figura~\ref{fig:iasim}).
 \end{itemize}
 
-La prueba real reveló dos errores que se corrigieron:
+Las pruebas reales revelaron tres errores que se corrigieron:
 \begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Respuestas cortadas.} El modelo usado «razona» antes de responder, y esos tokens de razonamiento (entre 565 y 991 en las pruebas) cuentan dentro del límite de la respuesta. Con un límite de 1.400 tokens, la mitad de las respuestas llegaban con el JSON incompleto. Ahora el límite es de 4.000 tokens, se pide al servicio un esfuerzo de razonamiento bajo y, si la respuesta aún llega cortada, se reintenta una vez con más margen. Tras el cambio, cinco consultas seguidas respondieron correctamente.
   \item \textbf{Ahorro mal asignado.} Las recomendaciones se emparejaban por tipo, y la ampliación solar recibía el ahorro de la eólica, porque ambas son del tipo «capacidad». Ahora cada alternativa tiene un identificador único.
   \item \textbf{Montos sin revisar.} El modelo escribía los montos como «25 000 USD», con espacio y la moneda al final, formato que el verificador no reconocía. Ahora acepta separadores de miles con punto, coma o espacio, y la moneda antes o después.
 \end{itemize}
@@ -272,7 +308,7 @@ Para Groq basta cambiar el proveedor, la URL (\texttt{https://api.groq.com/opena
 \end{itemize}
 
 \subsection{Limitaciones}
-La verificación cubre los montos en dólares, no todas las afirmaciones del texto: la IA podría, por ejemplo, exagerar la urgencia de una medida sin usar una cifra falsa. Además, los modelos gratuitos tienen límites de uso y tiempos de respuesta variables (15--20 segundos en las pruebas), por lo que la aplicación muestra primero las recomendaciones del motor local.
+La verificación cubre los montos en dólares, no todas las afirmaciones del texto: la IA podría, por ejemplo, exagerar la urgencia de una medida sin usar una cifra falsa. Además, los modelos gratuitos tienen límites de uso y tiempos de respuesta variables (20--40 segundos en las pruebas), por lo que la aplicación muestra primero las recomendaciones del motor local.
 
 % =====================================================================
 \section{Validación de cifras del informe anterior}
@@ -512,7 +548,7 @@ copy .env.example .env
 \begin{lstlisting}
 python web_app.py
 \end{lstlisting}
-  \item En la sección \emph{Qué hacer para mejorar}, una barra indica que se está consultando el modelo. Entre 15 y 20 segundos después aparece «Redactado por \ldots{} a partir de las simulaciones del optimizador», con las recomendaciones de la IA. Al cambiar cualquier parámetro y pulsar \emph{Calcular solución}, la IA vuelve a redactarlas.
+  \item En la sección \emph{Qué hacer para mejorar}, una barra indica que se está consultando el modelo. Entre 20 y 40 segundos después aparece «Redactado por \ldots{} a partir de las simulaciones del optimizador», con las recomendaciones de la IA. Al cambiar cualquier parámetro y pulsar \emph{Calcular solución}, la IA vuelve a redactarlas.
 \end{enumerate}
 
 Si la clave no funciona (por ejemplo, porque alcanzó su límite de uso), la aplicación lo indica y sigue funcionando con las recomendaciones del motor local. La clave es de prueba: no debe publicarse y se revocará después de la evaluación.

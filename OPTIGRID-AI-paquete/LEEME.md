@@ -39,6 +39,7 @@ Ejecuta `crear_exe.bat`; el archivo aparecerá en `dist/OPTIGRID-AI.exe`. Para u
 |---|---|
 | `web_app.py` | Modelo de programación lineal, motor de recomendaciones y servidor web |
 | `asesor_ia.py` | Conexión con el modelo de IA en la nube y verificación de cifras |
+| `prompts_ia.py` | System prompt del asesor y mensaje de contexto de cada escenario |
 | `web/` | Interfaz: `index.html`, `styles.css`, `app.js` |
 | `.env.example` | Plantilla de configuración de la IA |
 | `crear_exe.bat` | Empaquetado con PyInstaller |
